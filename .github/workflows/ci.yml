@@ -1,0 +1,56 @@
+# CI do Sentinela: roda em todo PR e em todo push na main.
+# Não usa segredos: os testes não chamam LLM nem rede (tests/conftest.py).
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualidade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Instalar dependências (travadas no uv.lock)
+        run: uv sync --locked
+
+      - name: Estilo (ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Tipos (mypy)
+        run: uv run mypy
+
+      - name: Regras de dependência entre camadas (import-linter)
+        run: uv run lint-imports
+
+      - name: Testes (pytest)
+        run: uv run pytest --cov --cov-report=term-missing
+
+  segredos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Procurar segredos no histórico (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

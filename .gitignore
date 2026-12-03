@@ -1,0 +1,71 @@
+# ======================================================================
+# Sentinela: o que NUNCA sobe para o GitHub (ver CONTRIBUTING.md, seção 10)
+# ======================================================================
+
+# --- Segredos e credenciais -------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+id_rsa*
+id_ed25519*
+secrets/
+credentials*.json
+service-account*.json
+
+# --- Infraestrutura (modo real) ---------------------------------------
+kubeconfig*
+.kube/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!example.tfvars
+.terraform/
+.terraform.lock.hcl
+
+# --- Python -----------------------------------------------------------
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.import_linter_cache/
+
+# --- Execuções e dados gerados ----------------------------------------
+# Toda rodada gera runs/<data-hora>-<rótulo>/. Só as escolhidas viram evidência em results/.
+runs/*
+!runs/.gitkeep
+.chroma/
+*.faiss
+*.sqlite
+*.db
+*.log
+.deepeval/
+.langfuse/
+
+# --- Sistema e IDE ----------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# --- Pessoal ----------------------------------------------------------
+CLAUDE.local.md
+*.local.md
+notas/

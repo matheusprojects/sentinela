@@ -1,0 +1,12 @@
+# Changelog
+
+Todas as mudanças relevantes do Sentinela ficam registradas aqui.
+O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o [SemVer](https://semver.org/lang/pt-BR/).
+
+## [Não lançado]
+
+### Adicionado
+
+- Plano de arquitetura, padrões de trabalho, diário de engenharia e ADRs iniciais.
+- Esqueleto das camadas com regras de dependência conferidas pelo `import-linter`.
+- CI com ruff, mypy, import-linter, pytest e gitleaks; pre-commit e Dependabot.
