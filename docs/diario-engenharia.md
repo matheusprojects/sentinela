@@ -61,6 +61,7 @@
 |---|---|---|
 | 2026-12-03 | F0 | Tema escolhido (SRE de IA), nome (Sentinela), plano de arquitetura e padrões escritos |
 | 2026-12-03 | F0 | Repositório público criado, CI verde no primeiro commit, `main` protegida, milestones F1 a F6 e backlog da F1 (#1 a #7) |
+| 2026-12-03 | F0 | Ambiente do projeto no Notion (roadmap, tarefas, diário, decisões, resultados) |
 
 ## 3. Registro de decisões
 
@@ -75,6 +76,7 @@
 | D-7 | 2026-12-03 | Modo simulado completo (até v1.0.0) antes do modo real | Iterar rápido, benchmark com muitas sementes, publicar cedo | Começar pelo Kubernetes | [ADR 0003](adr/0003-simulado-antes-do-real.md) |
 | D-8 | 2026-12-03 | Unidades inteiras, sementes injetadas e decisões pelo estado (nunca pelo tick) | Rodadas reproduzíveis byte a byte e comparação justa entre versões | `float` e `random` global | [ADR 0004](adr/0004-determinismo-e-unidades-inteiras.md) |
 | D-9 | 2026-12-03 | `uv`, `ruff`, `mypy --strict`, `import-linter`, `pytest` + `hypothesis`, `pre-commit` + `gitleaks`, GitHub Flow com squash e Conventional Commits | Padrões atuais do mercado; o CI garante as regras sem depender de memória | pip + requirements.txt; sem checagem de tipos; sem regra de camadas | [ADR 0005](adr/0005-ferramentas-e-fluxo-de-trabalho.md) |
+| D-10 | 2026-12-03 | O GitHub é a fonte oficial; o Notion é visualização e planejamento, com link para os arquivos | Evita duas versões da verdade desatualizadas; o Notion dá quadro, linha do tempo e filtros que o Markdown não tem | Documentação principal no Notion; só GitHub | — |
 
 ## 4. Descobertas sobre o ambiente
 
@@ -133,6 +135,15 @@ Notas nos cenários fixos. Cada linha cita a pasta da evidência.
 - **Decisões:** não exigir aprovação no PR. Com uma pessoa só, a aprovação travaria todo merge; a revisão fica na autorrevisão e no checklist (`CONTRIBUTING.md`, seção 5.3).
 - **Problemas e como resolvi:** o hook do `gitleaks` no pre-commit não rodou no ambiente onde o commit inicial foi feito (sem acesso ao proxy do Go); o job `segredos` do CI cobriu a checagem.
 - **Próximo passo:** issue #1, cenário em YAML.
+
+#### E-F0.4: Ambiente do projeto no Notion
+
+- **Data:** 2026-12-03 · **Branch/PR:** `docs/f0-ambiente-notion`
+- **Objetivo:** ter uma visão do projeto mais fácil de navegar que os arquivos Markdown: roadmap, quadro de tarefas e histórico.
+- **O que fiz:** página "Sentinela" no Notion (privada) com: onde estamos, links, princípios, visões do Roadmap (quadro e linha do tempo), das Tarefas (quadro com filtro por fase) e do Diário; bancos Roadmap (F0 a F6), Tarefas (espelho das issues #1 a #8), Diário (E-F0.1 a E-F0.4), Decisões (D-1 a D-10, com links dos ADRs) e Resultados (com gráfico da evolução da nota, vazio até a F1); páginas "Arquitetura em resumo" e "Padrões de trabalho em resumo".
+- **Decisões:** D-10.
+- **Problemas e como resolvi:** a conta do Notion está num teste gratuito do plano Business sem forma de pagamento cadastrada; usei só recursos que funcionam no plano Free para nada quebrar quando o teste acabar.
+- **Próximo passo:** issue #1, cenário em YAML. A cada PR, atualizar o card da tarefa e, se houver entrada nova no diário, o banco Diário do Notion.
 
 ## 7. Aprendizados
 
