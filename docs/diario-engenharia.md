@@ -53,13 +53,14 @@
 | Última versão | nenhuma ainda (próxima: `v0.1.0` no fim da F1) |
 | Testes | 2 (esqueleto) |
 | Baseline | ainda não existe (F2) |
-| Próximo passo | Criar o repositório no GitHub, ligar a proteção da `main` e abrir as milestones e issues da F1 |
+| Próximo passo | F1: começar pela issue #1 (cenário em YAML) |
 
 ## 2. Linha do tempo
 
 | Data | Fase | Marco |
 |---|---|---|
 | 2026-12-03 | F0 | Tema escolhido (SRE de IA), nome (Sentinela), plano de arquitetura e padrões escritos |
+| 2026-12-03 | F0 | Repositório público criado, CI verde no primeiro commit, `main` protegida, milestones F1 a F6 e backlog da F1 (#1 a #7) |
 
 ## 3. Registro de decisões
 
@@ -118,6 +119,20 @@ Notas nos cenários fixos. Cada linha cita a pasta da evidência.
 - **Decisões:** D-5 a D-9.
 - **Problemas e como resolvi:** a linha de uma docstring passou de 120 caracteres e o `ruff` barrou; quebrei a docstring.
 - **Próximo passo:** criar o repositório, ligar a proteção da `main`, criar as milestones F1 a F6 e as issues da F1.
+
+#### E-F0.3: Publicação e configuração do repositório
+
+- **Data:** 2026-12-03 · **Branch/PR:** commit inicial direto na `main` (antes da proteção) e `docs/f0-registra-publicacao`
+- **Objetivo:** colocar o repositório no ar já com as regras de `CONTRIBUTING.md` valendo.
+- **O que fiz:**
+  - Criei `matheusprojects/sentinela` (público) e subi o commit inicial. Foi o único commit direto na `main`; a partir daqui tudo entra por PR.
+  - Proteção da `main`: PR obrigatório (sem exigir aprovação, já que trabalho sozinho), checks `qualidade` e `segredos` obrigatórios, branch atualizada antes do merge, conversas resolvidas, histórico linear, sem force push, sem exclusão, regras valendo também para o administrador.
+  - Merge: só *squash*, sugestão de atualizar a branch e exclusão automática da branch depois do merge.
+  - Milestones F1 a F6, labels `fase:*`, `tipo:*` e `bloqueado`, e o backlog da F1 nas issues #1 a #7.
+- **Hipótese e resultado:** CI verde no primeiro push (jobs `qualidade` e `segredos`).
+- **Decisões:** não exigir aprovação no PR. Com uma pessoa só, a aprovação travaria todo merge; a revisão fica na autorrevisão e no checklist (`CONTRIBUTING.md`, seção 5.3).
+- **Problemas e como resolvi:** o hook do `gitleaks` no pre-commit não rodou no ambiente onde o commit inicial foi feito (sem acesso ao proxy do Go); o job `segredos` do CI cobriu a checagem.
+- **Próximo passo:** issue #1, cenário em YAML.
 
 ## 7. Aprendizados
 
