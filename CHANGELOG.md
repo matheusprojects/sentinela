@@ -13,3 +13,4 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 - Modelo de domínio imutável (`ServiceView`, `Snapshot`, `Event`, `SLOStatus`, `BudgetStatus`) com unidades inteiras estritas.
 - Cenário em YAML validado (`scenarios/fixo-basico.yaml`), com erro claro para campo faltando, campo desconhecido e unidade errada.
 - Dependências de execução: `pydantic` e `pyyaml`.
+- Motor do simulador por tick, em 7 fases fixas e determinístico pela semente, com `advance(max_ticks, stop_on_events)`.

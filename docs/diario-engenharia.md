@@ -51,9 +51,9 @@
 |---|---|
 | Fase | **F1 Simulador** (F0 concluída) |
 | Última versão | nenhuma ainda (próxima: `v0.1.0` no fim da F1) |
-| Testes | 56 (esqueleto, domínio, cenário e propriedades das unidades) |
+| Testes | 78 (esqueleto, domínio, cenário, motor e propriedades) |
 | Baseline | ainda não existe (F2) |
-| Próximo passo | F1: motor por tick (#2) consumindo o `Scenario` da #1 |
+| Próximo passo | F1: modelo de tráfego, latência e erros (#3) e incidentes (#4), trocando as fases mínimas do motor |
 
 ## 2. Linha do tempo
 
@@ -63,6 +63,7 @@
 | 2026-12-03 | F0 | Repositório público criado, CI verde no primeiro commit, `main` protegida, milestones F1 a F6 e backlog da F1 (#1 a #7) |
 | 2026-12-03 | F0 | Ambiente do projeto no Notion (roadmap, tarefas, diário, decisões, resultados) |
 | 2026-12-18 | F1 | F0 encerrada; modelo de domínio e cenário em YAML validado (#1) |
+| 2026-12-18 | F1 | Motor por tick determinístico pela semente (#2): mesma semente, mesmo estado byte a byte |
 
 ## 3. Registro de decisões
 
@@ -80,12 +81,13 @@
 | D-10 | 2026-12-03 | O GitHub é a fonte oficial; o Notion é visualização e planejamento, com link para os arquivos | Evita duas versões da verdade desatualizadas; o Notion dá quadro, linha do tempo e filtros que o Markdown não tem | Documentação principal no Notion; só GitHub | — |
 | D-11 | 2026-12-18 | Modelos do domínio e do cenário em Pydantic `frozen`, com `extra="forbid"` e inteiros estritos (`Strict()`) | Validação com mensagem por campo de graça; campo desconhecido pega unidade errada no nome (`_s` no lugar de `_ms`); `float` e `bool` nunca viram inteiro em silêncio | `dataclass(frozen=True)` com validação à mão; Pydantic sem modo estrito (aceitaria `true` como 1) | — |
 | D-12 | 2026-12-18 | O modelo do cenário fica em `simulator/`, não em `domain/`; ler o arquivo fica em `adapters/sim/` | O cenário vai descrever os incidentes (#4) e os agentes não podem enxergá-lo; disco só nos adaptadores (seção 5 da arquitetura) | `domain/scenario.py`; ler o YAML dentro do simulador | — |
+| D-13 | 2026-12-18 | O motor roda as 7 fases como funções puras `(SimState, TickContext) -> SimState`, trocáveis por `Phases`; o estado é `dataclass(frozen=True)` com só inteiros, serializado em JSON canônico (chaves ordenadas, sem espaços) | As issues #3 e #4 trocam uma fase sem mexer no motor; o JSON canônico é o que o teste de determinismo e, depois, o ledger comparam byte a byte | Estado mutável num objeto só; estado em Pydantic (validar a cada fase de cada tick custa caro e não protege nada que o cenário já não validou) | — |
 
 ## 4. Descobertas sobre o ambiente
 
 | Data | Descoberta | Evidência | Impacto |
 |---|---|---|---|
-| — | (a partir da F1) | | |
+| 2026-12-18 | Com as fases mínimas do motor, o `fixo-basico.yaml` deixa `checkout` e `web` fora do SLO de erro desde o tick 0: `checkout` permite 10 bp e só `pagamentos` já tem 10 bp de erro de base | `tests/unit/test_motor.py`, rodada inteira do `fixo-basico` (checkout 22 bp, web 13 bp, 480 ticks ruins nos dois) | Calibrar erro de base ou meta de disponibilidade na #3, junto com o modelo de erros |
 
 ## 5. Resultados
 
@@ -169,6 +171,23 @@ Notas nos cenários fixos. Cada linha cita a pasta da evidência.
   - Versão sem aspas no YAML (`version: 15.4`) vira número; o erro agora sugere usar aspas.
   - Tirei uma propriedade de utilização que tinha posto no `ServiceView`: a conta com zero réplicas não tinha resposta inteira boa, e conta de capacidade é trabalho de `tools/`.
 - **Próximo passo:** #2 (motor por tick) consome o `Scenario`; a #4 acrescenta a seção `incidents` (hoje o modelo recusa a chave).
+
+#### E-F1.2: Motor do simulador por tick, determinístico pela semente
+
+- **Data:** 2026-12-18 · **Branch/PR:** `claude/project-thread-0v5mgl` · issue #2
+- **Objetivo:** um motor que avança tick a tick nas fases fixas da seção 8.2 da arquitetura, com toda aleatoriedade vindo de um `random.Random(seed)`, e um teste provando que a mesma semente gera o mesmo estado byte a byte.
+- **O que fiz:**
+  - `simulator/state.py`: `SimState` e `ServiceState` imutáveis, só inteiros; `to_bytes()` em JSON canônico que recusa `float`. O custo é guardado em réplica-minutos e vira centavos só na leitura, para não perder centavo a cada tick. `Event` com os sintomas `LATENCY_HIGH`, `ERROR_RATE_HIGH`, `TELEMETRY_DELAYED` e `BUDGET_NEAR_LIMIT` (sintoma, nunca causa).
+  - `simulator/phases.py`: as 7 fases (tráfego → incidentes → capacidade → latência e erros → propagação → SLO e custo → eventos) em versão mínima, e `Phases` para trocar qualquer uma. Tráfego segue a curva do cenário com interpolação inteira e um sorteio de ruído por tick, descendo pelas dependências pela `call_ratio_bp`. Fila acima de 70% de utilização aumenta a latência; o que passa da capacidade vira erro. Quem chama herda a pior latência e o erro das dependências essenciais, proporcional às chamadas. Incidentes ainda não fazem nada (#4).
+  - `simulator/engine.py`: `Engine.from_seed(cenario, seed=None)` (sem semente usa a do cenário), `step()` e `advance(max_ticks, stop_on_events) -> AdvanceReport` com `start_tick`, `end_tick`, `stop_reason` (`EVENT`, `MAX_TICKS`, `ROUND_END`) e os eventos do caminho. Evento é anunciado só quando o sintoma começa, para `stop_on_events` não parar a cada tick.
+  - Testes em `tests/unit/test_motor.py` e `tests/property/test_motor_determinismo.py`, com a loja de teste em `tests/fabricas.py`.
+- **Hipótese e resultado:** 78 testes passando (22 novos). Mesma semente dá os mesmos bytes nos 481 estados da rodada; o mesmo SHA-256 sai em três processos com `PYTHONHASHSEED` 0, 1 e 12345; avançar em pedaços (1+17+100+362) dá o mesmo estado que avançar 480 de uma vez; Hypothesis com 40 sementes até 2^63. A rodada do `fixo-basico.yaml` fecha em 15.360 centavos, igual à conta comentada no cenário, e sem `LATENCY_HIGH`. `ruff`, `mypy --strict` e `lint-imports` (3 contratos) limpos; cobertura de `engine.py` 100%, `state.py` 98%, `phases.py` 96%.
+- **Decisões:** D-13.
+- **Problemas e como resolvi:**
+  - A #1 ainda estava em andamento quando comecei. Combinei a interface do `Scenario` com a thread dela e parti desta branch da branch dela, em vez de inventar um modelo de cenário paralelo.
+  - Na primeira versão da propagação, `web` herdava o erro inteiro de todas as dependências, inclusive `recomendacoes`, que não é essencial. Passou a herdar só das essenciais e na proporção das chamadas (web caiu de 54 para 13 bp no `fixo-basico`).
+  - Mesmo assim `checkout` e `web` ficam fora do SLO de erro o dia todo no `fixo-basico` (seção 4). É calibração do modelo de erros, então ficou para a #3.
+- **Próximo passo:** #3 troca as fases de tráfego, latência e propagação pelos modelos com testes de propriedade; #4 preenche a fase de incidentes; #5 aplica comandos entre um `advance` e outro.
 
 ## 7. Aprendizados
 
