@@ -49,11 +49,11 @@
 
 | Item | Situação |
 |---|---|
-| Fase | **F0 Fundação** |
+| Fase | **F1 Simulador** (F0 concluída) |
 | Última versão | nenhuma ainda (próxima: `v0.1.0` no fim da F1) |
-| Testes | 2 (esqueleto) |
+| Testes | 56 (esqueleto, domínio, cenário e propriedades das unidades) |
 | Baseline | ainda não existe (F2) |
-| Próximo passo | F1: começar pela issue #1 (cenário em YAML) |
+| Próximo passo | F1: motor por tick (#2) consumindo o `Scenario` da #1 |
 
 ## 2. Linha do tempo
 
@@ -62,6 +62,7 @@
 | 2026-12-03 | F0 | Tema escolhido (SRE de IA), nome (Sentinela), plano de arquitetura e padrões escritos |
 | 2026-12-03 | F0 | Repositório público criado, CI verde no primeiro commit, `main` protegida, milestones F1 a F6 e backlog da F1 (#1 a #7) |
 | 2026-12-03 | F0 | Ambiente do projeto no Notion (roadmap, tarefas, diário, decisões, resultados) |
+| 2026-12-18 | F1 | F0 encerrada; modelo de domínio e cenário em YAML validado (#1) |
 
 ## 3. Registro de decisões
 
@@ -77,6 +78,8 @@
 | D-8 | 2026-12-03 | Unidades inteiras, sementes injetadas e decisões pelo estado (nunca pelo tick) | Rodadas reproduzíveis byte a byte e comparação justa entre versões | `float` e `random` global | [ADR 0004](adr/0004-determinismo-e-unidades-inteiras.md) |
 | D-9 | 2026-12-03 | `uv`, `ruff`, `mypy --strict`, `import-linter`, `pytest` + `hypothesis`, `pre-commit` + `gitleaks`, GitHub Flow com squash e Conventional Commits | Padrões atuais do mercado; o CI garante as regras sem depender de memória | pip + requirements.txt; sem checagem de tipos; sem regra de camadas | [ADR 0005](adr/0005-ferramentas-e-fluxo-de-trabalho.md) |
 | D-10 | 2026-12-03 | O GitHub é a fonte oficial; o Notion é visualização e planejamento, com link para os arquivos | Evita duas versões da verdade desatualizadas; o Notion dá quadro, linha do tempo e filtros que o Markdown não tem | Documentação principal no Notion; só GitHub | — |
+| D-11 | 2026-12-18 | Modelos do domínio e do cenário em Pydantic `frozen`, com `extra="forbid"` e inteiros estritos (`Strict()`) | Validação com mensagem por campo de graça; campo desconhecido pega unidade errada no nome (`_s` no lugar de `_ms`); `float` e `bool` nunca viram inteiro em silêncio | `dataclass(frozen=True)` com validação à mão; Pydantic sem modo estrito (aceitaria `true` como 1) | — |
+| D-12 | 2026-12-18 | O modelo do cenário fica em `simulator/`, não em `domain/`; ler o arquivo fica em `adapters/sim/` | O cenário vai descrever os incidentes (#4) e os agentes não podem enxergá-lo; disco só nos adaptadores (seção 5 da arquitetura) | `domain/scenario.py`; ler o YAML dentro do simulador | — |
 
 ## 4. Descobertas sobre o ambiente
 
@@ -144,6 +147,28 @@ Notas nos cenários fixos. Cada linha cita a pasta da evidência.
 - **Decisões:** D-10.
 - **Problemas e como resolvi:** a conta do Notion está num teste gratuito do plano Business sem forma de pagamento cadastrada; usei só recursos que funcionam no plano Free para nada quebrar quando o teste acabar.
 - **Próximo passo:** issue #1, cenário em YAML. A cada PR, atualizar o card da tarefa e, se houver entrada nova no diário, o banco Diário do Notion.
+
+### F1 Simulador
+
+#### E-F1.1: Modelo de domínio e cenário em YAML
+
+- **Data:** 2026-12-18 · **Branch/PR:** `claude/project-thread-bo6mv9` · issue #1
+- **Objetivo:** ter os tipos que os agentes vão receber (`ServiceView`, `Snapshot`) e carregar um cenário em YAML com a loja inteira, recusando com mensagem clara qualquer campo faltando ou unidade errada.
+- **O que fiz:**
+  - `pydantic` e `pyyaml` como as primeiras dependências de execução (`types-pyyaml` no grupo dev para o `mypy --strict`).
+  - `domain/units.py`: aliases `Tick`, `Milliseconds`, `Cents`, `Rps`, `Replicas`, `BasisPoints` (0 a 10.000), `Count`, todos `int` estritos e não negativos.
+  - `domain/service.py` e `domain/snapshot.py`: `ServiceView`, `Limits`, `CommandKind`, `Snapshot`, `Event`, `SLOStatus`, `BudgetStatus`. Imutáveis; coleções como `Mapping` e `tuple` para o `mypy` barrar mutação.
+  - `simulator/scenario.py`: `Scenario` com regiões, serviços, dependências (`call_ratio_bp`), SLO por serviço, curva de tráfego por pontos (`tick`, `rps`) com ruído em bp, orçamento, semente e duração. Valida nomes únicos, 1 região principal, referências entre seções, ciclos nas dependências e réplicas iniciais dentro dos limites. `parse_scenario` devolve `ScenarioError` com uma linha por problema, no formato `arquivo: services.web.base_latency_ms: campo obrigatório faltando`.
+  - `adapters/sim/scenario_file.py`: `load_scenario(path)`.
+  - `scenarios/fixo-basico.yaml`: dia comum de 8 horas, 6 serviços, 2 regiões, sem incidentes, com a conta de sanidade comentada (utilização de 60% a 70% no pico; custo de 15.360 de 20.000 centavos com as réplicas iniciais).
+- **Hipótese e resultado:** 56 testes passando (54 novos: 20 do domínio, 31 do cenário, 3 propriedades com Hypothesis); `ruff`, `mypy --strict` e `lint-imports` (3 contratos) limpos; cobertura de `domain/` 100% e de `simulator/scenario.py` 98%.
+- **Decisões:** D-11, D-12.
+- **Problemas e como resolvi:**
+  - No modo normal o Pydantic aceita `true` como `1` e `4.0` como `4`. Marquei cada unidade com `Strict()` em vez de deixar o modelo inteiro estrito, porque o modo estrito global também recusaria texto do YAML para `Literal` e enums.
+  - As mensagens do Pydantic apontam `services.0.replicas`; troquei o índice pelo nome do serviço (`services.web.replicas`), que é o que se procura no arquivo.
+  - Versão sem aspas no YAML (`version: 15.4`) vira número; o erro agora sugere usar aspas.
+  - Tirei uma propriedade de utilização que tinha posto no `ServiceView`: a conta com zero réplicas não tinha resposta inteira boa, e conta de capacidade é trabalho de `tools/`.
+- **Próximo passo:** #2 (motor por tick) consome o `Scenario`; a #4 acrescenta a seção `incidents` (hoje o modelo recusa a chave).
 
 ## 7. Aprendizados
 

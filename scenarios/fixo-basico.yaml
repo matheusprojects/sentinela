@@ -1,0 +1,145 @@
+# Cenário fixo básico: um dia comum da loja, 8 horas (09:00 às 17:00), sem incidentes.
+# Os incidentes com horário fixo entram na issue #4. Unidades no nome do campo (ADR 0004):
+# _ms milissegundos, _cent centavos, _bp pontos-base (150 = 1,50%), _rps requisições/s.
+#
+# Conta de sanidade no pico (tick 180, 1.200 rps na entrada):
+#   web 1.200/1.800 = 67% · catalogo 1.080/1.600 = 68% · checkout 180/300 = 60%
+#   pagamentos 180/300 = 60% · banco 720/1.200 = 60% · recomendacoes 840/1.200 = 70%
+# Custo com as réplicas iniciais: 1.920 centavos/h × 8 h = 15.360 de 20.000 (77% do orçamento).
+
+name: fixo-basico
+description: Dia comum da loja, sem incidentes, com pico de tráfego no almoço.
+seed: 7
+duration_ticks: 480
+
+regions:
+  - name: sa-east
+    role: primary
+  - name: us-east
+    role: standby
+
+services:
+  - name: web
+    region: sa-east
+    essential: true
+    replicas: 6
+    min_replicas: 3
+    max_replicas: 20
+    capacity_rps_per_replica: 300
+    base_latency_ms: 30
+    base_error_rate_bp: 5
+    cost_cent_per_replica_hour: 40
+    version: "web-2.3.1"
+    previous_version: "web-2.3.0"
+    depends_on:
+      - service: catalogo
+        call_ratio_bp: 9000
+      - service: checkout
+        call_ratio_bp: 1500
+      - service: recomendacoes
+        call_ratio_bp: 7000
+    slo:
+      availability_target_bp: 9990
+      latency_p95_target_ms: 400
+
+  - name: catalogo
+    region: sa-east
+    essential: true
+    replicas: 4
+    min_replicas: 2
+    max_replicas: 12
+    capacity_rps_per_replica: 400
+    base_latency_ms: 40
+    base_error_rate_bp: 5
+    cost_cent_per_replica_hour: 40
+    version: "catalogo-1.8.0"
+    previous_version: "catalogo-1.7.4"
+    depends_on:
+      - service: banco
+        call_ratio_bp: 5000
+    slo:
+      availability_target_bp: 9950
+      latency_p95_target_ms: 200
+
+  - name: checkout
+    region: sa-east
+    essential: true
+    replicas: 3
+    min_replicas: 2
+    max_replicas: 10
+    capacity_rps_per_replica: 100
+    base_latency_ms: 80
+    base_error_rate_bp: 10
+    cost_cent_per_replica_hour: 60
+    version: "checkout-3.1.2"
+    previous_version: "checkout-3.1.1"
+    depends_on:
+      - service: pagamentos
+        call_ratio_bp: 10000
+      - service: banco
+        call_ratio_bp: 10000
+    slo:
+      availability_target_bp: 9990
+      latency_p95_target_ms: 500
+
+  - name: pagamentos
+    region: sa-east
+    essential: true
+    replicas: 3
+    min_replicas: 2
+    max_replicas: 8
+    capacity_rps_per_replica: 100
+    base_latency_ms: 150
+    base_error_rate_bp: 10
+    cost_cent_per_replica_hour: 80
+    version: "pagamentos-1.2.0"
+    previous_version: "pagamentos-1.1.9"
+    slo:
+      availability_target_bp: 9990
+      latency_p95_target_ms: 800
+
+  - name: banco
+    region: sa-east
+    essential: true
+    replicas: 3
+    min_replicas: 3
+    max_replicas: 6
+    capacity_rps_per_replica: 400
+    base_latency_ms: 10
+    base_error_rate_bp: 2
+    cost_cent_per_replica_hour: 300
+    version: "banco-15.4"
+    slo:
+      availability_target_bp: 9990
+      latency_p95_target_ms: 50
+
+  - name: recomendacoes
+    region: sa-east
+    essential: false
+    replicas: 4
+    min_replicas: 1
+    max_replicas: 12
+    capacity_rps_per_replica: 300
+    base_latency_ms: 60
+    base_error_rate_bp: 20
+    cost_cent_per_replica_hour: 50
+    version: "recomendacoes-0.9.3"
+    previous_version: "recomendacoes-0.9.2"
+    slo:
+      availability_target_bp: 9900
+      latency_p95_target_ms: 300
+
+traffic:
+  entry_service: web
+  noise_bp: 500
+  curve:
+    - { tick: 0, rps: 600 }
+    - { tick: 120, rps: 900 }
+    - { tick: 180, rps: 1200 }
+    - { tick: 240, rps: 1000 }
+    - { tick: 360, rps: 900 }
+    - { tick: 420, rps: 1100 }
+    - { tick: 480, rps: 800 }
+
+budget:
+  limit_cent: 20000

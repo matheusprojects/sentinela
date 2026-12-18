@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/matheusprojects/sentinela/actions/workflows/ci.yml/badge.svg)](https://github.com/matheusprojects/sentinela/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12%2B-blue)
-![Fase](https://img.shields.io/badge/fase-F0%20funda%C3%A7%C3%A3o-lightgrey)
+![Fase](https://img.shields.io/badge/fase-F1%20simulador-yellow)
 
 **Uma equipe de agentes de IA que faz o plantão (on-call) de um sistema em produção, sem nunca executar uma ação insegura.**
 
@@ -40,8 +40,8 @@ Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
 
 | Fase | Entrega | Status |
 |---|---|---|
-| F0 Fundação | Repositório, padrões, CI, esqueleto das camadas | 🟡 em andamento |
-| F1 Simulador | Loja simulada, incidentes, boletim com nota | ⚪ |
+| F0 Fundação | Repositório, padrões, CI, esqueleto das camadas | ✅ concluída |
+| F1 Simulador | Loja simulada, incidentes, boletim com nota | 🟡 em andamento |
 | F2 Agentes por regras | 6 agentes, Guardião, LangGraph, ledger, baseline | ⚪ |
 | F3 LLM | Cardápio de opções, fallback, Langfuse, red team | ⚪ |
 | F4 Avaliação e vitrine | Benchmark, painel, API, Docker (**v1.0.0**) | ⚪ |
