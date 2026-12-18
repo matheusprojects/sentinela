@@ -215,6 +215,8 @@ Duas regiões (`sa-east`, principal, e `us-east`, reserva). Cada serviço tem r�
 
 Arquivos YAML em `scenarios/` com serviços, regiões, curva de tráfego, catálogo de incidentes, janelas de horário, orçamento e semente.
 
+O modelo está em `simulator/scenario.py` (`Scenario`, validado pelo Pydantic) e o exemplo comentado é [`scenarios/fixo-basico.yaml`](../scenarios/fixo-basico.yaml). O cenário fica no simulador, não no domínio, porque descreve os incidentes: os agentes nunca o enxergam, só o `Snapshot`. Ler o arquivo do disco é trabalho de `adapters/sim/`.
+
 - **Cenários fixos** (`fixo-*.yaml`): incidentes sempre nos mesmos ticks. Servem para comparar duas versões da política (como a "conformance" do bootcamp).
 - **Cenários sorteados**: a semente define quais incidentes acontecem e quando (±30 ticks). Servem para o benchmark com N sementes.
 
