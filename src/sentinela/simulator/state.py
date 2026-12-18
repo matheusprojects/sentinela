@@ -59,6 +59,7 @@ class SimState:
     tick: int
     services: tuple[ServiceState, ...]  # sempre em ordem de nome
     telemetry_age_ticks: int = 0
+    traffic_noise_bp: int = 0  # ruído de tráfego do último tick; o próximo parte dele (ruído com memória)
     active_symptoms: tuple[tuple[str, str], ...] = ()  # (código, serviço) ativos, ordenados
     events: tuple[Event, ...] = field(default=())  # sintomas que começaram no último tick
 
