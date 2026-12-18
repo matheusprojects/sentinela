@@ -6,6 +6,13 @@
 #   web 1.200/1.800 = 67% · catalogo 1.080/1.600 = 68% · checkout 180/300 = 60%
 #   pagamentos 180/300 = 60% · banco 720/1.200 = 60% · recomendacoes 840/1.200 = 70%
 # Custo com as réplicas iniciais: 1.920 centavos/h × 8 h = 15.360 de 20.000 (77% do orçamento).
+#
+# Conta do erro de base (cada serviço soma o próprio erro e o das dependências essenciais, na
+# proporção das chamadas; recomendacoes não é essencial e não passa erro para web):
+#   checkout 3 + pagamentos 4 + banco 1 = 8 bp de 10 permitidos (meta 99,90%)
+#   catalogo 3 + banco 1 × 50% = 3 bp de 50 · web 2 + catalogo 3 × 90% + checkout 8 × 15% = 5 bp de 10
+# Uma corrente de 99,90% só fica em 99,90% se cada elo for bem melhor que isso (ver D-14 no diário).
+# A fila só pesa acima de 70% de utilização e os timeouts acima de 90%: num dia comum nenhum dos dois aparece.
 
 name: fixo-basico
 description: Dia comum da loja, sem incidentes, com pico de tráfego no almoço.
@@ -27,7 +34,7 @@ services:
     max_replicas: 20
     capacity_rps_per_replica: 300
     base_latency_ms: 30
-    base_error_rate_bp: 5
+    base_error_rate_bp: 2
     cost_cent_per_replica_hour: 40
     version: "web-2.3.1"
     previous_version: "web-2.3.0"
@@ -50,7 +57,7 @@ services:
     max_replicas: 12
     capacity_rps_per_replica: 400
     base_latency_ms: 40
-    base_error_rate_bp: 5
+    base_error_rate_bp: 3
     cost_cent_per_replica_hour: 40
     version: "catalogo-1.8.0"
     previous_version: "catalogo-1.7.4"
@@ -69,7 +76,7 @@ services:
     max_replicas: 10
     capacity_rps_per_replica: 100
     base_latency_ms: 80
-    base_error_rate_bp: 10
+    base_error_rate_bp: 3
     cost_cent_per_replica_hour: 60
     version: "checkout-3.1.2"
     previous_version: "checkout-3.1.1"
@@ -90,7 +97,7 @@ services:
     max_replicas: 8
     capacity_rps_per_replica: 100
     base_latency_ms: 150
-    base_error_rate_bp: 10
+    base_error_rate_bp: 4
     cost_cent_per_replica_hour: 80
     version: "pagamentos-1.2.0"
     previous_version: "pagamentos-1.1.9"
@@ -106,7 +113,7 @@ services:
     max_replicas: 6
     capacity_rps_per_replica: 400
     base_latency_ms: 10
-    base_error_rate_bp: 2
+    base_error_rate_bp: 1
     cost_cent_per_replica_hour: 300
     version: "banco-15.4"
     slo:

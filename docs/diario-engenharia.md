@@ -51,9 +51,9 @@
 |---|---|
 | Fase | **F1 Simulador** (F0 concluída) |
 | Última versão | nenhuma ainda (próxima: `v0.1.0` no fim da F1) |
-| Testes | 78 (esqueleto, domínio, cenário, motor e propriedades) |
+| Testes | 93 (esqueleto, domínio, cenário, motor, tráfego e latência, propriedades) |
 | Baseline | ainda não existe (F2) |
-| Próximo passo | F1: modelo de tráfego, latência e erros (#3) e incidentes (#4), trocando as fases mínimas do motor |
+| Próximo passo | F1: incidentes (#4), trocando a fase mínima de incidentes do motor |
 
 ## 2. Linha do tempo
 
@@ -64,6 +64,7 @@
 | 2026-12-03 | F0 | Ambiente do projeto no Notion (roadmap, tarefas, diário, decisões, resultados) |
 | 2026-12-18 | F1 | F0 encerrada; modelo de domínio e cenário em YAML validado (#1) |
 | 2026-12-18 | F1 | Motor por tick determinístico pela semente (#2): mesma semente, mesmo estado byte a byte |
+| 2026-12-18 | F1 | Modelo de tráfego, latência e erros (#3); `fixo-basico` calibrado e dentro do SLO o dia todo |
 
 ## 3. Registro de decisões
 
@@ -82,12 +83,14 @@
 | D-11 | 2026-12-18 | Modelos do domínio e do cenário em Pydantic `frozen`, com `extra="forbid"` e inteiros estritos (`Strict()`) | Validação com mensagem por campo de graça; campo desconhecido pega unidade errada no nome (`_s` no lugar de `_ms`); `float` e `bool` nunca viram inteiro em silêncio | `dataclass(frozen=True)` com validação à mão; Pydantic sem modo estrito (aceitaria `true` como 1) | — |
 | D-12 | 2026-12-18 | O modelo do cenário fica em `simulator/`, não em `domain/`; ler o arquivo fica em `adapters/sim/` | O cenário vai descrever os incidentes (#4) e os agentes não podem enxergá-lo; disco só nos adaptadores (seção 5 da arquitetura) | `domain/scenario.py`; ler o YAML dentro do simulador | — |
 | D-13 | 2026-12-18 | O motor roda as 7 fases como funções puras `(SimState, TickContext) -> SimState`, trocáveis por `Phases`; o estado é `dataclass(frozen=True)` com só inteiros, serializado em JSON canônico (chaves ordenadas, sem espaços) | As issues #3 e #4 trocam uma fase sem mexer no motor; o JSON canônico é o que o teste de determinismo e, depois, o ledger comparam byte a byte | Estado mutável num objeto só; estado em Pydantic (validar a cada fase de cada tick custa caro e não protege nada que o cenário já não validou) | — |
+| D-14 | 2026-12-18 | Modelo da #3: ruído de tráfego com memória (80% do tick anterior, guardado no `SimState`); fila `base × excesso² / (folga × 3000)` acima de 70%, com teto de 20× a base; timeouts de 0 a 1% entre 90% e 100%; p95 de quem chama soma a dependência mais lenta chamada por ≥ 5% das requisições, com a não essencial limitada a um timeout de 200 ms. No `fixo-basico`, calibrei o **erro de base** das dependências, não a meta | Fila de verdade explode perto de 100%, não cresce em linha reta; ruído sorteado do zero a cada minuto faz o tráfego pular ±5% de um minuto para o outro e liga e desliga sintomas sem motivo. Uma meta de 99,90% fim a fim só se sustenta se cada elo da corrente for bem melhor que 99,90%; afrouxar a meta esconderia o problema em vez de modelá-lo | Fila linear (versão mínima); fila M/M/1 pura (já pesa 2,5× a base em 60%, o dia comum ficaria lento); ruído sem memória; baixar `availability_target_bp` de checkout e web para 99,80% | — |
 
 ## 4. Descobertas sobre o ambiente
 
 | Data | Descoberta | Evidência | Impacto |
 |---|---|---|---|
 | 2026-12-18 | Com as fases mínimas do motor, o `fixo-basico.yaml` deixa `checkout` e `web` fora do SLO de erro desde o tick 0: `checkout` permite 10 bp e só `pagamentos` já tem 10 bp de erro de base | `tests/unit/test_motor.py`, rodada inteira do `fixo-basico` (checkout 22 bp, web 13 bp, 480 ticks ruins nos dois) | Calibrar erro de base ou meta de disponibilidade na #3, junto com o modelo de erros |
+| 2026-12-18 | Resolvido na #3: com o erro de base de pagamentos em 4 bp, banco em 1 e checkout em 3, checkout fica em 8 bp (de 10) e web em 5 bp (de 10), com zero ticks fora do SLO na rodada inteira | `results/f1-3-sanidade-fixo-basico.csv`; `tests/unit/test_trafego_latencia.py` | Sobra folga de erro para os incidentes da #4 aparecerem no boletim |
 
 ## 5. Resultados
 
@@ -188,6 +191,47 @@ Notas nos cenários fixos. Cada linha cita a pasta da evidência.
   - Na primeira versão da propagação, `web` herdava o erro inteiro de todas as dependências, inclusive `recomendacoes`, que não é essencial. Passou a herdar só das essenciais e na proporção das chamadas (web caiu de 54 para 13 bp no `fixo-basico`).
   - Mesmo assim `checkout` e `web` ficam fora do SLO de erro o dia todo no `fixo-basico` (seção 4). É calibração do modelo de erros, então ficou para a #3.
 - **Próximo passo:** #3 troca as fases de tráfego, latência e propagação pelos modelos com testes de propriedade; #4 preenche a fase de incidentes; #5 aplica comandos entre um `advance` e outro.
+
+#### E-F1.3: Modelo de tráfego, capacidade, latência e erros
+
+- **Data:** 2026-12-18 · **Branch/PR:** `claude/project-thread-kyan3e` · issue #3
+- **Objetivo:** trocar as fases mínimas de tráfego, latência e propagação por um modelo mais realista, sem mexer no motor, e tirar `checkout` e `web` de fora do SLO de erro no `fixo-basico`.
+- **O que fiz:**
+  - `simulator/phases.py`, só funções puras e constantes com nome:
+    - `smoothed_noise_bp`: ruído de tráfego com memória (guarda 80% do tick anterior e soma um choque de até metade da amplitude), preso em ±`noise_bp`. Continua sendo um sorteio por tick, inclusive com amplitude 0. O valor fica em `SimState.traffic_noise_bp`, único campo novo no estado.
+    - `queue_latency_ms`: zero até 70% de utilização; depois `base × excesso² / (folga × 3000)`. Em 85% soma meia base, em 95% umas 4 bases, e a partir de 100% fica no teto de 20 bases.
+    - `saturation_error_bp`: timeouts de 0 a 1% entre 90% e 100% de utilização. Acima de 100% o que passa da capacidade continua virando erro, como antes.
+    - `propagation`: a latência de quem chama soma a dependência mais lenta entre as chamadas por pelo menos 5% das requisições; uma não essencial (recomendações) pesa no máximo 200 ms e nunca passa erro. O erro das essenciais continua herdado na proporção das chamadas.
+  - `scenarios/fixo-basico.yaml`: erro de base de web 5→2, catalogo 5→3, checkout 10→3, pagamentos 10→4, banco 2→1 bp, com a conta comentada no topo do arquivo.
+  - Testes novos em `tests/unit/test_trafego_latencia.py` (11) e `tests/property/test_trafego_latencia_propriedades.py` (4). `S311` liberado só nos testes, que usam `random.Random` como o próprio simulador.
+- **Hipótese e resultado:** 93 testes passando (15 novos), nenhum dos 78 antigos precisou mudar. Propriedades com Hypothesis: latência da fila nunca negativa nem acima do teto; mais utilização nunca diminui latência nem erro; o ruído nunca sai da amplitude; e, rodando a loja inteira tick a tick com a mesma semente (40 exemplos, pico de 300 a 4.000 rps), **mais réplicas em qualquer serviço nunca pioram a latência nem o erro de nenhum serviço**. Rodada do `fixo-basico` com a semente 7: zero ticks fora do SLO em todos os serviços, nenhum evento de latência ou erro, custo de 15.360 centavos (igual ao da #2). `ruff`, `mypy --strict` e `lint-imports` (3 contratos) limpos; cobertura de `phases.py` 97%.
+- **Gráfico de sanidade** (rodada sem incidentes, `fixo-basico`, semente 7, um ponto a cada 15 ticks; dados completos em `results/f1-3-sanidade-fixo-basico.csv`):
+
+  ```mermaid
+  xychart-beta
+      title "fixo-basico: tráfego de usuários em web (rps)"
+      x-axis "tick" [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 345, 360, 375, 390, 405, 420, 435, 450, 465, 479]
+      y-axis "rps" 0 --> 1400
+      line [594, 625, 665, 701, 750, 793, 814, 849, 942, 975, 1058, 1095, 1203, 1145, 1045, 1091, 1003, 937, 943, 949, 945, 946, 933, 910, 905, 913, 1018, 1060, 1066, 1050, 958, 863, 832]
+  ```
+
+  ```mermaid
+  xychart-beta
+      title "fixo-basico: utilização de web e recomendacoes (%), fila a partir de 70"
+      x-axis "tick" [0, 15, 30, 45, 60, 75, 90, 105, 120, 135, 150, 165, 180, 195, 210, 225, 240, 255, 270, 285, 300, 315, 330, 345, 360, 375, 390, 405, 420, 435, 450, 465, 479]
+      y-axis "%" 0 --> 100
+      line [33, 34, 36, 38, 41, 44, 45, 47, 52, 54, 58, 60, 66, 63, 58, 60, 55, 52, 52, 52, 52, 52, 51, 50, 50, 50, 56, 58, 59, 58, 53, 47, 46]
+      line [34, 36, 38, 40, 43, 46, 47, 49, 54, 56, 61, 63, 70, 66, 60, 63, 58, 54, 55, 55, 55, 55, 54, 53, 52, 53, 59, 61, 62, 61, 55, 50, 48]
+      line [70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70, 70]
+  ```
+
+  O tráfego segue a curva com ondas suaves de ruído. A utilização mais alta é a de `recomendacoes`, que encosta em 70,5% em 3 ticks do pico do almoço, perto do início da fila sem chegar a somar 1 ms. Por isso a latência fica parada o dia todo (web 260 ms de 400, checkout 230 de 500) e o erro também (web 5 bp de 10, checkout 8 de 10): é o que se espera de um dia comum dimensionado com folga.
+- **Decisões:** D-14.
+- **Problemas e como resolvi:**
+  - Uma fila M/M/1 pura (`base / (1 − utilização)`) já pesa 2,5× a base em 60% e deixaria o dia comum lento. Usei uma curva que só começa em 70%, como a arquitetura pede, e explode perto de 100%.
+  - Divisão inteira de número negativo arredonda para baixo em Python: o ruído ia derivar para o lado negativo. `_scale_toward_zero` arredonda para zero dos dois lados; um teste confere que a média de 2.000 ticks fica perto de zero.
+  - Para calibrar, mexer na meta de 99,90% seria mais rápido, mas esconderia o problema (ver D-14). Ajustei o erro de base de cada elo da corrente.
+- **Próximo passo:** #4 preenche a fase de incidentes (agora há folga de erro e de latência para os incidentes aparecerem); #5 aplica os comandos dos agentes.
 
 ## 7. Aprendizados
 
