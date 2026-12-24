@@ -9,7 +9,7 @@ authors = [{ name = "Matheus" }]
 # Dependências de execução entram fase a fase, com `uv add` (ver docs/arquitetura.md, seção 16).
 dependencies = [
     "pydantic>=2.14.4",
-    "pyyaml>=6.0.4",
+    "pyyaml>=6.0.5",
 ]
 
 [dependency-groups]
